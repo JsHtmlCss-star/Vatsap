@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="az">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vatsap Klon (Realtime)</title>
+    <style>
+        body { font-family: sans-serif; background: #e5ddd5; margin: 0; }
+        #app { max-width: 500px; margin: auto; height: 100vh; display: flex; flex-direction: column; background: white; }
+        header { background: #075e54; color: white; padding: 15px; text-align: center; }
+        #messages { flex: 1; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+        .msg { padding: 8px 12px; border-radius: 8px; max-width: 75%; word-wrap: break-word; font-size: 14px; }
+        .sent { align-self: flex-end; background: #dcf8c6; }
+        .received { align-self: flex-start; background: #f0f0f0; }
+        .ai-msg { align-self: flex-start; background: #e3f2fd; color: #1565c0; border: 1px solid #bbdefb; }
+        .input-area { padding: 10px; display: flex; background: #eee; gap: 5px; }
+        input { flex: 1; padding: 10px; border-radius: 20px; border: 1px solid #ccc; outline: none; }
+        button { background: #128c7e; color: white; border: none; padding: 10px 15px; border-radius: 50%; cursor: pointer; }
+    </style>
+</head>
+<body>
+
+<div id="app">
+    <div id="login-screen" style="padding: 100px 20px; text-align: center;">
+        <h2>Vatsap Klon</h2>
+        <button id="login-btn" style="width: 100%; border-radius: 5px; height: 45px;">Google ilə Giriş</button>
+    </div>
+
+    <div id="chat-screen" style="display:none; flex-direction: column; height: 100%;">
+        <header>
+            <div id="user-info">Yüklənir...</div>
+            <div id="my-code" style="font-size: 11px; opacity: 0.8;">Kod: ----</div>
+        </header>
+
+        <div style="background: #f9f9f9; padding: 8px; display: flex; gap: 5px; font-size: 12px; border-bottom: 1px solid #ddd;">
+            <input type="text" id="friend-input" placeholder="Dostunun kodu" style="padding: 5px; font-size: 12px;">
+            <button id="connect-btn" style="border-radius: 5px; padding: 5px 10px; font-size: 12px;">Bağlan</button>
+        </div>
+
+        <div id="messages"></div>
+
+        <div class="input-area">
+            <input type="text" id="msg-input" placeholder="Mesaj yazın...">
+            <button id="send-btn">➤</button>
+            <button id="ai-btn" style="background: #2196F3;">🤖</button>
+        </div>
+    </div>
+</div>
+
+<script type="module">
+    import { initializeApp } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-app.js";
+    import { getAuth, signInWithPopup, GoogleAuthProvider, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-auth.js";
+    import { getDatabase, ref, set, push, onValue } from "https://www.gstatic.com/firebasejs/10.7.1/firebase-database.js";
+
+    const firebaseConfig = {
+        apiKey: "AIzaSyCgzvEi_a1v0SjdltQwHpN4rmyNk_1CivE",
+        authDomain: "vatsap-8e132.firebaseapp.com",
+        databaseURL: "https://vatsap-8e132-default-rtdb.firebaseio.com",
+        projectId: "vatsap-8e132",
+        storageBucket: "vatsap-8e132.firebasestorage.app",
+        messagingSenderId: "468284893218",
+        appId: "1:468284893218:web:dd0494a3ea9877d110827b"
+    };
+
+    const app = initializeApp(firebaseConfig);
+    const auth = getAuth();
+    const db = getDatabase(app);
+    const provider = new GoogleAuthProvider();
+
+    let user = null;
+    let chatId = null;
+
+    document.getElementById('login-btn').onclick = () => signInWithPopup(auth, provider);
+
+    onAuthStateChanged(auth, (u) => {
+        if (u) {
+            user = u;
+            const shortCode = user.uid.substring(0, 6);
+            document.getElementById('user-info').innerText = user.displayName;
+            document.getElementById('my-code').innerText = "Sənin Kodun: " + shortCode;
+            document.getElementById('login-screen').style.display = 'none';
+            document.getElementById('chat-screen').style.display = 'flex';
+            set(ref(db, 'users/' + shortCode), { name: user.displayName, uid: user.uid });
+        }
+    });
+
+    document.getElementById('connect-btn').onclick = () => {
+        const friendCode = document.getElementById('friend-input').value;
+        const myCode = user.uid.substring(0, 6);
+        if (friendCode) {
+            chatId = [myCode, friendCode].sort().join("_");
+            listenMessages();
+            alert("Söhbət hazır!");
+        }
+    };
+
+    document.getElementById('send-btn').onclick = () => {
+        const input = document.getElementById('msg-input');
+        if (input.value && chatId) {
+            push(ref(db, 'chats/' + chatId), {
+                sender: user.uid,
+                text: input.value,
+                timestamp: Date.now()
+            });
+            input.value = "";
+        }
+    };
+
+    function listenMessages() {
+        onValue(ref(db, 'chats/' + chatId), (snapshot) => {
+            const box = document.getElementById('messages');
+            box.innerHTML = "";
+            snapshot.forEach((child) => {
+                const data = child.val();
+                const div = document.createElement('div');
+                div.className = `msg ${data.sender === user.uid ? 'sent' : (data.type === 'ai' ? 'ai-msg' : 'received')}`;
+                div.innerText = data.text;
+                box.appendChild(div);
+            });
+            box.scrollTop = box.scrollHeight;
+        });
+    }
+
+    // GEMINI (KOR AI)
+    document.getElementById('ai-btn').onclick = async () => {
+        const input = document.getElementById('msg-input').value;
+        if (!input) return;
+        const geminiKey = "AIzaSyAwZfDJ1GNbM108PHH9bhtRRgJ6u8PzieY";
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key=${geminiKey}`;
+        
+        try {
+            const resp = await fetch(url, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ contents: [{ parts: [{ text: input }] }] })
+            });
+            const resData = await resp.json();
+            const aiResponse = resData.candidates[0].content.parts[0].text;
+            
+            push(ref(db, 'chats/' + chatId), {
+                sender: "ai",
+                type: "ai",
+                text: "Kor AI: " + aiResponse,
+                timestamp: Date.now()
+            });
+        } catch (e) { console.error(e); }
+    };
+</script>
+</body>
+</html>
